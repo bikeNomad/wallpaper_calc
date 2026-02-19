@@ -103,8 +103,7 @@ pytest tests/ -v
 3. **Roll continuity across sections** — offcut reuse is currently per-section; leftover
    from one section's last strip could potentially feed another section's first strip
 
-4. **README / usage docs** — practical Inkscape workflow: how to set the document scale,
-   draw the `pattern_origin` line, name elements, draw corner lines
+4. ~~**README / usage docs**~~ — done; see `README.md`
 
 5. **Output format options** — CSV or JSON for import into a spreadsheet
 
