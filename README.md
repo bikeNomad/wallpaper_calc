@@ -245,6 +245,7 @@ wallpaper-calc [OPTIONS] SVG_FILE
 | `--optimize-offcuts` | off | Sort strips by height before offcut reuse (may improve savings) |
 | `--units [in\|ft\|cm]` | `in` | Display units for output |
 | `--verbose` | off | Show per-strip breakdown table |
+| `--output-svg PATH` | — | Write a strip-layout SVG 1.1 visualization to PATH |
 
 ### Examples
 
@@ -271,6 +272,10 @@ wallpaper-calc wall_mm.svg --roll-width 20.5 --pattern-repeat 24 --scale 25.4
 
 # Optimize offcut reuse
 wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 --optimize-offcuts
+
+# Generate a strip-layout visualization SVG
+wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 \
+    --output-svg layout.svg
 ```
 
 ## Inkscape tips

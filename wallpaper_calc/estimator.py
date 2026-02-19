@@ -77,7 +77,7 @@ def _apply_offcut_reuse(
 
     A strip served from an offcut:
       - has served_from_offcut = True
-      - has offcut_source = the column_index of the strip that produced the offcut
+      - has offcut_source = the column_index of the producing strip
       - its rounded_height is set to raw_height (no new paper consumed)
       - may still produce a smaller offcut if the piece is larger than needed
 
@@ -86,7 +86,10 @@ def _apply_offcut_reuse(
       - if its offcut > min_offcut, the offcut enters the reuse pool
     """
     if optimize:
-        processing_order = sorted(range(len(strips)), key=lambda i: -strips[i].raw_height)
+        processing_order = sorted(
+            range(len(strips)),
+            key=lambda i: -strips[i].raw_height,
+        )
     else:
         processing_order = list(range(len(strips)))
 
@@ -111,20 +114,83 @@ def _apply_offcut_reuse(
             strip.rounded_height = raw          # no new paper
             remainder = piece.height - raw
             if remainder >= min_offcut:
-                pool.append(OffcutPiece(height=remainder, source_strip_index=strip.column_index))
+                pool.append(OffcutPiece(
+                    height=remainder,
+                    source_strip_index=strip.column_index,
+                ))
             strip.offcut = 0.0
         else:
             # Fresh paper; may produce a reusable offcut
             if strip.offcut >= min_offcut:
-                pool.append(OffcutPiece(height=strip.offcut, source_strip_index=strip.column_index))
+                pool.append(OffcutPiece(
+                    height=strip.offcut,
+                    source_strip_index=strip.column_index,
+                ))
 
 
 # ---------------------------------------------------------------------------
 # Strip generation
 # ---------------------------------------------------------------------------
 
+_MERGE_TOL = 0.5  # inches; merge holes within this gap
+
+
+def _subtract_holes_from_span(
+    wall_y_top: float,
+    wall_y_bot: float,
+    hole_intervals: List[tuple[float, float]],
+) -> tuple[float, float]:
+    """
+    Given the wall's y-span [wall_y_top, wall_y_bot] and a list of hole
+    intervals [(y_top, y_bot), ...], compute the effective y_top and
+    raw_height of wall material remaining.
+
+    Returns (effective_y_top, effective_raw_height).
+
+    The effective y_top is the topmost point where wall material exists
+    (important for pattern phase calculation).  The raw_height is the
+    total height of wall material (full span minus hole coverage).
+    """
+    if not hole_intervals:
+        return wall_y_top, wall_y_bot - wall_y_top
+
+    # Merge overlapping/adjacent hole intervals, clipped to wall span
+    clipped: List[tuple[float, float]] = []
+    for h_top, h_bot in hole_intervals:
+        ct = max(h_top, wall_y_top)
+        cb = min(h_bot, wall_y_bot)
+        if cb > ct + 1e-9:
+            clipped.append((ct, cb))
+
+    if not clipped:
+        return wall_y_top, wall_y_bot - wall_y_top
+
+    clipped.sort()
+    merged: List[tuple[float, float]] = [clipped[0]]
+    for ct, cb in clipped[1:]:
+        if ct <= merged[-1][1] + _MERGE_TOL:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], cb))
+        else:
+            merged.append((ct, cb))
+
+    # Total hole coverage
+    hole_total = sum(b - t for t, b in merged)
+    raw_h = (wall_y_bot - wall_y_top) - hole_total
+
+    # Effective y_top: advance past all holes contiguous with top
+    eff_y_top = wall_y_top
+    for ht, hb in merged:
+        if ht <= eff_y_top + _MERGE_TOL:
+            eff_y_top = max(eff_y_top, hb)
+        else:
+            break
+
+    return eff_y_top, max(raw_h, 0.0)
+
+
 def _generate_strips(
     poly: list,
+    holes: List[list],
     x_min: float,
     x_max: float,
     roll_width: float,
@@ -136,6 +202,9 @@ def _generate_strips(
     """
     Divide the wall polygon into vertical strip columns and compute
     the raw height, phase, and rounded height for each strip.
+
+    Holes (windows, doors) are clipped to each strip band and their
+    y-spans are subtracted from the strip's raw height.
     """
     strips: List[Strip] = []
     x = x_min
@@ -156,8 +225,35 @@ def _generate_strips(
             continue
 
         ys = [p[1] for p in clipped]
-        y_top_strip = min(ys)
-        raw_h = max(ys) - y_top_strip
+        wall_y_top = min(ys)
+        wall_y_bot = max(ys)
+
+        if wall_y_bot - wall_y_top < 1e-9:
+            x += roll_width
+            col_idx += 1
+            continue
+
+        # Clip each hole to this strip band and collect y-intervals.
+        # A hole only reduces strip height if it spans the full width
+        # of the strip — otherwise you need continuous paper and cut
+        # around the hole after hanging.
+        hole_intervals: List[tuple[float, float]] = []
+        for hole in holes:
+            h_clipped = clip_polygon_to_band(hole, x, x1)
+            if h_clipped:
+                h_xs = [p[0] for p in h_clipped]
+                h_x_min, h_x_max = min(h_xs), max(h_xs)
+                # Only count if hole spans full strip width
+                if (h_x_min <= x + 1e-6
+                        and h_x_max >= x1 - 1e-6):
+                    h_ys = [p[1] for p in h_clipped]
+                    hole_intervals.append(
+                        (min(h_ys), max(h_ys)))
+
+
+        y_top_strip, raw_h = _subtract_holes_from_span(
+            wall_y_top, wall_y_bot, hole_intervals,
+        )
 
         if raw_h < 1e-9:
             x += roll_width
@@ -273,7 +369,7 @@ def estimate_section(
         )
 
     strips = _generate_strips(
-        poly, x_min, x_max, roll_width,
+        poly, section.holes, x_min, x_max, roll_width,
         pattern_repeat, origin_y, forced_phase,
         min_strip_fraction,
     )

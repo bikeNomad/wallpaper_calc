@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A 120×96 inch wall with a standalone window element.
+  The window spans x=40..80 (40 inches wide), y=20..50 (30 inches tall).
+
+  With roll_width=20:
+    Strip 1: x=0..20   - no hole overlap, full height 96
+    Strip 2: x=20..40  - no hole overlap, full height 96
+    Strip 3: x=40..60  - hole from y=20..50, effective height = 96 - 30 = 66
+    Strip 4: x=60..80  - hole from y=20..50, effective height = 96 - 30 = 66
+    Strip 5: x=80..100 - no hole overlap, full height 96
+    Strip 6: x=100..120 - no hole overlap, full height 96
+
+  Net area = 120*96 - 40*30 = 11520 - 1200 = 10320 sq in
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="96" viewBox="0 0 120 96">
+  <rect id="wall1" x="0" y="0" width="120" height="96"/>
+  <rect id="window_center" x="40" y="20" width="40" height="30"/>
+</svg>

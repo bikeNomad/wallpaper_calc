@@ -323,3 +323,116 @@ class TestEstimateAll:
         )
         # 300in total, 200in per roll → 2 rolls
         assert result.grand_rolls_needed == 2
+
+
+# ---------------------------------------------------------------------------
+# Holes / windows — strip height reduction
+# ---------------------------------------------------------------------------
+
+def make_section_with_hole(wall_w, wall_h, hole_x, hole_y, hole_w, hole_h,
+                           id="wall", label="Wall"):
+    """Helper: create a WallSection with a rectangular hole."""
+    poly = [(0, 0), (wall_w, 0), (wall_w, wall_h), (0, wall_h)]
+    hole = [
+        (hole_x, hole_y),
+        (hole_x + hole_w, hole_y),
+        (hole_x + hole_w, hole_y + hole_h),
+        (hole_x, hole_y + hole_h),
+    ]
+    s = WallSection(id=id, label=label, outer_polygon=poly, holes=[hole])
+    from wallpaper_calc.svg_parser import _fill_bbox_and_area
+    _fill_bbox_and_area(s)
+    return s
+
+
+class TestHoleStripReduction:
+    """Holes (windows, doors) should reduce strip raw_height."""
+
+    def test_hole_in_middle_reduces_height(self):
+        """A hole in the middle of the wall reduces the strip's raw height."""
+        # 120x96 wall, hole at x=40..80, y=20..50 (30 in tall, 40 in wide)
+        s = make_section_with_hole(120, 96, 40, 20, 40, 30)
+        result = estimate_section(s, roll_width=20, pattern_repeat=0,
+                                  pattern_origin=None)
+        assert len(result.strips) == 6
+        # Strips 1,2 (x=0..40) and 5,6 (x=80..120): full height 96
+        assert result.strips[0].raw_height == pytest.approx(96.0)
+        assert result.strips[1].raw_height == pytest.approx(96.0)
+        assert result.strips[4].raw_height == pytest.approx(96.0)
+        assert result.strips[5].raw_height == pytest.approx(96.0)
+        # Strips 3,4 (x=40..80): hole subtracts 30 → height 66
+        assert result.strips[2].raw_height == pytest.approx(66.0)
+        assert result.strips[3].raw_height == pytest.approx(66.0)
+
+    def test_hole_at_top_reduces_height_and_adjusts_ytop(self):
+        """A hole at the very top of the wall shifts effective y_top down."""
+        # 60x96 wall, hole at x=0..60, y=0..20 (covers full width, top 20 in)
+        s = make_section_with_hole(60, 96, 0, 0, 60, 20)
+        result = estimate_section(s, roll_width=20, pattern_repeat=0,
+                                  pattern_origin=None)
+        assert len(result.strips) == 3
+        for strip in result.strips:
+            assert strip.raw_height == pytest.approx(76.0)
+            assert strip.y_top == pytest.approx(20.0)
+
+    def test_hole_at_bottom_reduces_height(self):
+        """A hole at the bottom of the wall reduces raw height."""
+        # 60x96 wall, hole at x=0..60, y=76..96 (covers full width, bottom 20 in)
+        s = make_section_with_hole(60, 96, 0, 76, 60, 20)
+        result = estimate_section(s, roll_width=20, pattern_repeat=0,
+                                  pattern_origin=None)
+        assert len(result.strips) == 3
+        for strip in result.strips:
+            assert strip.raw_height == pytest.approx(76.0)
+
+    def test_partial_width_hole_does_not_reduce_height(self):
+        """A hole narrower than the strip doesn't reduce height.
+
+        You need full-height paper to hang the strip and cut around
+        the hole afterward.
+        """
+        # 60x96 wall, hole at x=25..35, y=20..50 (10 wide, 30 tall)
+        # Strips: x=0..20, x=20..40, x=40..60
+        # Hole overlaps strip 2 but does NOT span its full width
+        s = make_section_with_hole(60, 96, 25, 20, 10, 30)
+        result = estimate_section(s, roll_width=20, pattern_repeat=0,
+                                  pattern_origin=None)
+        assert len(result.strips) == 3
+        # All strips full height — hole doesn't span any strip fully
+        for strip in result.strips:
+            assert strip.raw_height == pytest.approx(96.0)
+
+    def test_no_hole_full_height(self):
+        """Without holes, strips have full wall height (sanity check)."""
+        s = make_rect_section(0, 0, 60, 96)
+        result = estimate_section(s, roll_width=20, pattern_repeat=0,
+                                  pattern_origin=None)
+        for strip in result.strips:
+            assert strip.raw_height == pytest.approx(96.0)
+
+    def test_hole_with_pattern_repeat(self):
+        """Hole reduction works with pattern repeat."""
+        # 40x96 wall, hole at x=0..40, y=0..20 (full width top)
+        # With repeat=24, origin=0: effective y_top=20, phase = 20%24 = 20
+        s = make_section_with_hole(40, 96, 0, 0, 40, 20)
+        result = estimate_section(s, roll_width=20, pattern_repeat=24,
+                                  pattern_origin=PatternOrigin(0.0))
+        for strip in result.strips:
+            assert strip.raw_height == pytest.approx(76.0)
+            assert strip.y_top == pytest.approx(20.0)
+            assert strip.phase == pytest.approx(20.0)
+
+    def test_total_linear_reflects_hole_savings(self):
+        """Total linear footage should be less with holes than without."""
+        s_no_hole = make_rect_section(0, 0, 60, 96)
+        r_no_hole = estimate_section(s_no_hole, roll_width=20, pattern_repeat=0,
+                                     pattern_origin=None)
+
+        s_with_hole = make_section_with_hole(60, 96, 0, 0, 60, 20)
+        r_with_hole = estimate_section(s_with_hole, roll_width=20, pattern_repeat=0,
+                                       pattern_origin=None)
+
+        # Without hole: 3 strips × 96 = 288
+        # With hole: 3 strips × 76 = 228
+        assert r_no_hole.total_linear == pytest.approx(288.0)
+        assert r_with_hole.total_linear == pytest.approx(228.0)

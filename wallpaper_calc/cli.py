@@ -20,6 +20,7 @@ from wallpaper_calc.models import (
     WallSection,
 )
 from wallpaper_calc.svg_parser import parse_svg
+from wallpaper_calc.visualize import generate_svg
 
 
 # ---------------------------------------------------------------------------
@@ -84,25 +85,27 @@ def _section_header(section: WallSection, units: str) -> str:
 
 
 def _strip_table(strips: List[Strip], units: str) -> str:
-    lines = [
-        f"  {'Strip':>5}  {'x-range':^22}  {'Raw Ht':>8}  "
-        f"{'Cut Ht':>8}  {'Phase':>7}  {'Offcut':>7}  Source"
-    ]
-    lines.append("  " + "-" * 75)
+    ul = _UNIT_LABELS[units]
+    hdr = (
+        f"  {'Strip':>5}  {'x-range':^20}  {'Raw Ht':>10}  "
+        f"{'Cut Ht':>10}  {'Phase':>9}  {'Offcut':>9}  Source"
+    )
+    lines = [hdr]
+    lines.append("  " + "-" * len(hdr.rstrip()))
     for s in strips:
         src = (
             f"offcut (strip {s.offcut_source + 1})" if s.served_from_offcut else "new roll"
         )
-        ul = _UNIT_LABELS[units]
         x0 = _to_display(s.x0, units)
         x1 = _to_display(s.x1, units)
         raw = _to_display(s.raw_height, units)
         cut = _to_display(s.rounded_height, units)
         phase = _to_display(s.phase, units)
         offcut = _to_display(s.offcut, units)
+        x_range = f"{x0:>7.1f}–{x1:<7.1f} {ul}"
         lines.append(
             f"  {s.column_index + 1:>5}  "
-            f"{x0:.1f}–{x1:.1f} {ul}  "
+            f"{x_range:>20}  "
             f"{raw:>7.1f} {ul}  "
             f"{cut:>7.1f} {ul}  "
             f"{phase:>6.1f} {ul}  "
@@ -251,6 +254,9 @@ def _format_global_result(
               help="Display units for output.")
 @click.option("--verbose", is_flag=True, default=False,
               help="Show per-strip breakdown table.")
+@click.option("--output-svg", default=None, type=click.Path(dir_okay=False),
+              metavar="PATH",
+              help="Write a strip-layout SVG visualization to PATH.")
 def main(
     svg_file: str,
     roll_width: float,
@@ -264,6 +270,7 @@ def main(
     optimize_offcuts: bool,
     units: str,
     verbose: bool,
+    output_svg: Optional[str],
 ) -> None:
     """Estimate wallpaper needed for oddly-shaped wall areas described in SVG_FILE."""
 
@@ -326,3 +333,13 @@ def main(
         verbose=verbose,
     )
     click.echo(output)
+
+    # Optional SVG visualization
+    if output_svg:
+        generate_svg(
+            results=global_result,
+            pattern_origin=pattern_origin,
+            corner_lines=corner_lines,
+            output_path=output_svg,
+        )
+        click.echo(f"\nStrip layout written to {output_svg}")
