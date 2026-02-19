@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Designed for verifiable offcut reuse.
+
+  Wall: 60 wide x variable height profile.
+  Roll width: 20 inches, repeat: 24 inches.
+
+  Strip heights (raw):
+    Strip 1 (x=0..20):   height = 96  -> rounded = 96  (multiple of 24), offcut = 0
+    Strip 2 (x=20..40):  height = 73  -> rounded = 96  (next multiple), offcut = 23
+    Strip 3 (x=40..60):  height = 49  -> rounded = 72  (next multiple), offcut = 23
+                                   Strip 3 raw=49 can be served from strip 2 offcut=23? No (23 < 49)
+                                   So strip 3 = new paper.
+  But if strip heights are:
+    Strip 1: 96 -> 96, offcut=0   (no reuse generated)
+    Strip 2: 72 -> 96, offcut=24  (offcut=24 available)
+    Strip 3: 24 -> 24             (can use offcut from strip 2! raw=24, piece=24 >= 24)
+
+  To achieve this with a polygon: we need a shape that is
+    - 96 units tall in x=0..20
+    - 72 units tall in x=20..40
+    - 24 units tall in x=40..60
+
+  Polygon (trapezoid-ish stair shape):
+    (0,0) -> (20,0) -> (20,24) -> (40,24) -> (40,72) -> (60,72) -> (60,96) -> (0,96)
+  Wait, that makes strips taller to the left. Let me use:
+    Heights from TOP: strip1=96, strip2=72, strip3=24
+    Since y increases downward, "height 96" means y goes from 0 to 96.
+    The polygon spans y=0 to y=96, but is cut shorter on the right.
+
+  Polygon vertices (the stepped right edge):
+    (0, 0) -> (60, 0) -> this would make a rectangle.
+
+  Better: polygon with a stepped top edge:
+    Outer boundary (clockwise in SVG):
+      bottom-left: (0, 96)
+      top-left: (0, 0)
+      x=20 top: (20, 0)    <- strip 1 top = y=0, height = 96
+      x=20 step: (20, 24)  <- step down
+      x=40 step: (40, 24)  <- strip 2 spans y=24..96, height=72
+      x=40 step: (40, 72)  <- step down
+      x=60 step: (60, 72)  <- strip 3 spans y=72..96, height=24
+      x=60 bottom: (60, 96)
+
+  Vertices: (0,96)(0,0)(20,0)(20,24)(40,24)(40,72)(60,72)(60,96)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="96" viewBox="0 0 60 96">
+  <polygon id="offcut_wall"
+    points="0,96 0,0 20,0 20,24 40,24 40,72 60,72 60,96"/>
+</svg>

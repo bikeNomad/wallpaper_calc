@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Stairway wall: an L-shaped polygon.
+  The wall is 100 units wide and has a step at x=60:
+    - Left part:  x=0..60,  y=0..120  (full height)
+    - Right part: x=60..100, y=40..120 (shorter, lower section)
+
+  In inches (scale=1), this represents a stairway profile where the
+  left wall is 10 ft tall and the right section is 6.67 ft tall.
+
+  Vertices (clockwise from top-left):
+    (0,0) -> (60,0) -> (60,40) -> (100,40) -> (100,120) -> (0,120)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="120" viewBox="0 0 100 120">
+  <polygon id="stair_wall"
+    points="0,0 60,0 60,40 100,40 100,120 0,120"/>
+</svg>

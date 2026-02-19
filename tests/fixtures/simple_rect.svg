@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A single 120×96 inch rectangle. Scale: 1 SVG unit = 1 inch. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="96" viewBox="0 0 120 96">
+  <rect id="wall1" x="0" y="0" width="120" height="96"/>
+</svg>

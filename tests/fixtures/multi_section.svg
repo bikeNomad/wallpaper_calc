@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Two wall sections side by side with a corner line between them.
+
+  Left wall:   x=0..80,   y=0..100  (L-shaped stair profile)
+    Vertices: (0,0)(80,0)(80,40)(80,40)(80,100)(0,100)
+    Simplified: 80 wide x 100 tall rectangle (left section)
+
+  Corner line: x=80, y=0..100
+
+  Right wall:  x=80..140, y=40..100  (lower section after corner)
+
+  Pattern origin line: y=0 (ceiling)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="100" viewBox="0 0 140 100">
+  <!-- Horizontal pattern origin datum at y=0 -->
+  <line id="pattern_origin" x1="0" y1="0" x2="140" y2="0" stroke="blue"/>
+
+  <!-- Left stair wall: tall section -->
+  <polygon id="left_wall"
+    points="0,0 80,0 80,100 0,100"/>
+
+  <!-- Corner line between the two sections -->
+  <line id="corner_stair" x1="80" y1="0" x2="80" y2="100" stroke="red"/>
+
+  <!-- Right stair wall: shorter section -->
+  <polygon id="right_wall"
+    points="80,40 140,40 140,100 80,100"/>
+</svg>

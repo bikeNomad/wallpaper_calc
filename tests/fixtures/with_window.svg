@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A 100×96 inch wall with a 20×30 inch window cutout.
+  The window is represented as a second subpath in the path element.
+
+  Outer wall: (0,0) -> (100,0) -> (100,96) -> (0,96) -> close
+  Window:     (30,20) -> (50,20) -> (50,50) -> (30,50) -> close
+
+  Net area = 100*96 - 20*30 = 9600 - 600 = 9000 sq in
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="96" viewBox="0 0 100 96">
+  <path id="wall_with_window"
+    d="M 0,0 L 100,0 L 100,96 L 0,96 Z
+       M 30,20 L 50,20 L 50,50 L 30,50 Z"/>
+</svg>
