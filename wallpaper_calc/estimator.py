@@ -269,6 +269,15 @@ def _generate_strips(
 
         rounded_h = raw_h + phase
 
+        # Offcut = unused portion of the last pattern repeat in the
+        # visible (raw) height.  E.g. raw=27, repeat=17.5 → 27 mod 17.5
+        # = 9.5 used, offcut = 17.5 − 9.5 = 8.0.
+        if pattern_repeat > 0:
+            remainder = raw_h % pattern_repeat
+            strip_offcut = (pattern_repeat - remainder) % pattern_repeat
+        else:
+            strip_offcut = 0.0
+
         strips.append(Strip(
             column_index=col_idx,
             x0=x,
@@ -277,7 +286,7 @@ def _generate_strips(
             raw_height=raw_h,
             phase=phase,
             rounded_height=rounded_h,
-            offcut=phase,
+            offcut=strip_offcut,
         ))
 
         x += roll_width

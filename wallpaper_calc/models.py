@@ -57,7 +57,7 @@ class Strip:
     raw_height: float       # polygon span in this column
     phase: float            # inches into pattern repeat at y_top
     rounded_height: float   # raw_height + phase (cut length from roll)
-    offcut: float           # = rounded_height - raw_height (waste on this strip)
+    offcut: float           # leftover from last pattern repeat in visible height
     served_from_offcut: bool = False
     offcut_source: Optional[int] = None   # column_index of the producing strip
 
