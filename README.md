@@ -257,6 +257,7 @@ wallpaper-calc [OPTIONS] SVG_FILE
 | `--show-pattern-lines` | off | Draw pattern-repeat boundary lines on the SVG visualization |
 | `--corner-wrap FLOAT` | `1.0` | Corner wrap allowance in inches per side (0 to disable); adjusts displayed x-ranges of strips at inner corners |
 | `--allow-seams` | off | Allow horizontal seams so roll-end remnants are used instead of wasted; reduces roll count at the cost of visible seams |
+| `--show-ft` | off | When `--units=in`, also show each summary value in feet / sq ft (strip table unchanged) |
 
 ### Examples
 

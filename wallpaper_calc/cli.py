@@ -300,6 +300,8 @@ def _format_global_result(
               help="Corner wrap allowance in inches per side (0 to disable).")
 @click.option("--allow-seams", is_flag=True, default=False,
               help="Allow horizontal seams so roll-end remnants are fully used.")
+@click.option("--show-ft", is_flag=True, default=False,
+              help="When --units=in, also show summary values in feet / sq ft.")
 def main(
     svg_file: str,
     roll_width: float,
@@ -317,6 +319,7 @@ def main(
     show_pattern_lines: bool,
     corner_wrap: float,
     allow_seams: bool,
+    show_ft: bool,
 ) -> None:
     """Estimate wallpaper needed for oddly-shaped wall areas described in SVG_FILE."""
 
@@ -380,6 +383,7 @@ def main(
         units=units,
         verbose=verbose,
         corner_wrap=corner_wrap,
+        show_ft=show_ft,
     )
     click.echo(output)
 
