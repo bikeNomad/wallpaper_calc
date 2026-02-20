@@ -527,3 +527,5 @@ def _apply_corner_constraints(
         # Store the corner y_top so the estimator can compute the forced phase:
         #   phase = (corner.y_top - pattern_origin_y) % repeat
         dep_section.corner_y_top = corner.y_top
+        dep_section.has_left_corner = True
+        ref_section.has_right_corner = True

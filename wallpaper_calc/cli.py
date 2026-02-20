@@ -98,8 +98,13 @@ def _strip_table(strips: List[Strip], units: str) -> str:
                 src = f"offcut (strip {s.offcut_source + 1})"
             else:
                 src = "roll end"
+        elif s.roll_number is not None:
+            src = f"roll {s.roll_number}"
+            if s.seam_y is not None:
+                seam_from_top = s.seam_y - s.y_top
+                src += f" (seam@{_to_display(seam_from_top, units):.1f}{ul})"
         else:
-            src = "new roll"
+            src = "roll"
         x0 = _to_display(s.x0, units)
         x1 = _to_display(s.x1, units)
         raw = _to_display(s.raw_height, units)
@@ -164,6 +169,7 @@ def _format_global_result(
     scale: float,
     units: str,
     verbose: bool,
+    corner_wrap: float = 0.0,
 ) -> str:
     ul = _UNIT_LABELS[units]
     lines: List[str] = []
@@ -223,7 +229,17 @@ def _format_global_result(
             )
 
     lines.append("")
-    lines.append("Note: corner wrap allowances (~1 in per corner) are not included.")
+    any_wrapped = any(
+        r.wall_section.has_left_corner or r.wall_section.has_right_corner
+        for r in global_result.section_results
+    )
+    if any_wrapped and corner_wrap > 0:
+        lines.append(
+            f"Note: corner wrap allowances ({_fmt(corner_wrap, units)} per side)"
+            " shown in strip x-ranges; linear footage unchanged."
+        )
+    else:
+        lines.append("Note: corner wrap allowances not included.")
 
     return "\n".join(lines)
 
@@ -263,6 +279,10 @@ def _format_global_result(
               help="Write a strip-layout SVG visualization to PATH.")
 @click.option("--show-pattern-lines", is_flag=True, default=False,
               help="Draw pattern repeat boundaries in the SVG output.")
+@click.option("--corner-wrap", default=1.0, show_default=True, type=float,
+              help="Corner wrap allowance in inches per side (0 to disable).")
+@click.option("--allow-seams", is_flag=True, default=False,
+              help="Allow horizontal seams so roll-end remnants are fully used.")
 def main(
     svg_file: str,
     roll_width: float,
@@ -278,6 +298,8 @@ def main(
     verbose: bool,
     output_svg: Optional[str],
     show_pattern_lines: bool,
+    corner_wrap: float,
+    allow_seams: bool,
 ) -> None:
     """Estimate wallpaper needed for oddly-shaped wall areas described in SVG_FILE."""
 
@@ -325,6 +347,8 @@ def main(
         min_offcut=min_offcut,
         min_strip_fraction=min_strip_width,
         optimize_offcuts=optimize_offcuts,
+        corner_wrap=corner_wrap,
+        allow_seams=allow_seams,
     )
 
     # Format and print
@@ -338,6 +362,7 @@ def main(
         scale=scale,
         units=units,
         verbose=verbose,
+        corner_wrap=corner_wrap,
     )
     click.echo(output)
 

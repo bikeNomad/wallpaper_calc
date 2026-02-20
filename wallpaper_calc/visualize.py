@@ -33,6 +33,7 @@ _HOLE_STROKE = "#666666"
 _ORIGIN_COLOR = "#1a73e8"
 _CORNER_COLOR = "#d93025"
 _PATTERN_LINE_COLOR = "#999999"
+_SEAM_COLOR = "#cc0000"
 _LABEL_FONT_SIZE = 10
 _LEGEND_FONT_SIZE = 11
 _PADDING = 10  # inches of padding around the drawing
@@ -160,6 +161,16 @@ def generate_svg(
                 f'font-family="sans-serif" font-size="{_LABEL_FONT_SIZE}" '
                 f'fill="#333333">{strip.column_index + 1}</text>'
             )
+
+            # Horizontal seam line
+            if strip.seam_y is not None:
+                sy = strip.seam_y
+                parts.append(
+                    f'<line x1="{x:.2f}" y1="{sy:.2f}" '
+                    f'x2="{x + w:.2f}" y2="{sy:.2f}" '
+                    f'stroke="{_SEAM_COLOR}" stroke-width="0.5" '
+                    f'stroke-dasharray="2,1"/>'
+                )
 
     # --- Pattern repeat lines ---
     if show_pattern_lines and pattern_repeat > 0:

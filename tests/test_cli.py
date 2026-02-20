@@ -115,7 +115,7 @@ class TestCLIStairway:
             "--verbose",
         ])
         assert result.exit_code == 0
-        assert "new roll" in result.output
+        assert "roll" in result.output
 
 
 class TestCLIMultiSection:

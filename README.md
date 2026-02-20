@@ -158,12 +158,14 @@ the output and use `--label` and `--section` options:
 
 ### Pattern origin line
 
-A horizontal `<line>` element with `id="pattern_origin"` (or
+A horizontal `<line>` or `<path>` element with `id="pattern_origin"` (or
 `id="pattern-origin"`) defines the y-coordinate where the wallpaper pattern
 cycle begins. This is typically the ceiling line.
 
 ```xml
 <line id="pattern_origin" x1="0" y1="0" x2="200" y2="0" stroke="blue"/>
+<!-- or, as a path: -->
+<path id="pattern_origin" d="M 0,0 H 200" stroke="blue" fill="none"/>
 ```
 
 The tool uses the average y of the two endpoints. If omitted, each wall
@@ -171,13 +173,15 @@ section uses its own top edge as the pattern origin.
 
 ### Corner lines
 
-A vertical `<line>` with an `id` starting with `corner_` marks an inner
-corner between two wall sections. This forces pattern alignment: the
+A vertical `<line>` or `<path>` with an `id` starting with `corner_` marks
+an inner corner between two wall sections. This forces pattern alignment: the
 section to the right of the corner inherits the pattern phase from the left
 section at the corner height.
 
 ```xml
 <line id="corner_stair" x1="80" y1="0" x2="80" y2="100" stroke="red"/>
+<!-- or, as a path: -->
+<path id="corner_stair" d="M 80,0 V 100" stroke="red" fill="none"/>
 ```
 
 The tool uses the average x of the endpoints for the corner position, and
@@ -246,6 +250,9 @@ wallpaper-calc [OPTIONS] SVG_FILE
 | `--units [in\|ft\|cm]` | `in` | Display units for output |
 | `--verbose` | off | Show per-strip breakdown table |
 | `--output-svg PATH` | — | Write a strip-layout SVG 1.1 visualization to PATH |
+| `--show-pattern-lines` | off | Draw pattern-repeat boundary lines on the SVG visualization |
+| `--corner-wrap FLOAT` | `1.0` | Corner wrap allowance in inches per side (0 to disable); adjusts displayed x-ranges of strips at inner corners |
+| `--allow-seams` | off | Allow horizontal seams so roll-end remnants are used instead of wasted; reduces roll count at the cost of visible seams |
 
 ### Examples
 
@@ -273,9 +280,16 @@ wallpaper-calc wall_mm.svg --roll-width 20.5 --pattern-repeat 24 --scale 25.4
 # Optimize offcut reuse
 wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 --optimize-offcuts
 
-# Generate a strip-layout visualization SVG
+# Generate a strip-layout visualization SVG with pattern lines
 wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 \
-    --output-svg layout.svg
+    --output-svg layout.svg --show-pattern-lines
+
+# Allow horizontal seams to maximize roll utilization
+wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 \
+    --roll-length 396 --allow-seams
+
+# Disable corner wrap display (show exact polygon x-ranges)
+wallpaper-calc wall.svg --roll-width 20.5 --corner-wrap 0
 ```
 
 ## Inkscape tips
@@ -319,10 +333,14 @@ holes, and special lines.
 
 ### Drawing the pattern origin line
 
-1. Select the line tool (L)
+1. Select the line tool (L) or pen tool (B)
 2. Draw a horizontal line across the top of the wall at the ceiling height
 3. Set its `id` to `pattern_origin` (see above for how to set IDs)
 4. The exact x-coordinates don't matter — only the y-position is used
+
+The pattern origin can also be a `<path>` with a horizontal segment
+(e.g., `d="M 0,0 H 200"`). This is what Inkscape produces if you draw
+with the pen tool.
 
 ### Drawing corner lines
 
@@ -331,6 +349,11 @@ holes, and special lines.
 3. The line should span the full height of the corner (y_top to y_bottom)
 4. The x-position of the line should be at the boundary between the two
    wall sections
+
+Corner lines can also be `<path>` elements with a vertical segment
+(e.g., `d="M 80,0 V 100"`). Corner lines only affect pattern alignment
+when there are **separate** wall section elements on each side — a corner
+inside a single polygon has no effect on phase calculation.
 
 ### Marking holes
 
@@ -417,14 +440,21 @@ For each wall section, the estimator:
 1. Divides the wall horizontally into columns of `--roll-width` inches
 2. Clips the wall polygon to each column using the Sutherland-Hodgman
    algorithm
-3. Measures the height (y-span) of the clipped polygon in each column
+3. Measures the height (y-span) of the clipped polygon in each column,
+   subtracting holes that span the full column width
 4. Adds a pattern-phase offset so each strip starts at a pattern repeat
-   boundary (based on `--pattern-repeat` and the pattern origin line)
-5. Applies greedy best-fit offcut reuse: if a previous strip produced a
-   leftover piece tall enough for the current strip, it reuses it instead
-   of cutting from new roll
-6. Totals up the linear footage of new paper consumed and computes roll
-   counts
+   boundary (based on `--pattern-repeat` and the pattern origin line);
+   sections to the right of a `corner_*` line share the phase from the
+   left section at the corner height
+5. Allocates strips to physical rolls globally across all sections:
+   - A strip that doesn't fit on the remaining roll either starts a new
+     roll (default) or spans the boundary with a horizontal seam
+     (`--allow-seams`)
+   - Roll-end remainders and phase trims enter an offcut pool; shorter
+     strips are served from the pool (best-fit) instead of new roll
+   - Each strip is assigned a roll number and, if seamed, a seam position
+6. Totals up linear footage consumed, roll count, waste percentage, and
+   offcut savings
 
 ## License
 

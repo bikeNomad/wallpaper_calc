@@ -73,6 +73,7 @@ def _allocate_strips_to_rolls(
     roll_length: Optional[float],
     min_offcut: float = _MIN_OFFCUT_DEFAULT,
     optimize: bool = False,
+    allow_seams: bool = False,
 ) -> Optional[int]:
     """
     Allocate strips to physical rolls and manage offcut reuse (in-place).
@@ -131,16 +132,37 @@ def _allocate_strips_to_rolls(
         # 2. Cut from the current roll
         if has_rolls:
             if cut > remaining:
-                # Roll-end offcut
-                if remaining >= min_offcut:
-                    pool.append(OffcutPiece(
-                        height=remaining,
-                        source_strip_index=_ROLL_END_SOURCE,
-                    ))
-                # Start a new roll
-                rolls_used += 1
-                remaining = roll_length
+                if allow_seams and remaining > 0:
+                    # Span the roll boundary: use all of remaining roll,
+                    # then continue onto a new roll — no wasted remainder.
+                    seam_cut_pos = remaining  # inches consumed from current roll
+                    # Phase trim (top of strip, on current roll) → pool
+                    if strip.phase >= min_offcut:
+                        pool.append(OffcutPiece(
+                            height=strip.phase,
+                            source_strip_index=strip.column_index,
+                        ))
+                    rolls_used += 1
+                    remaining = roll_length - (cut - seam_cut_pos)
+                    strip.roll_number = rolls_used
+                    # Seam wall-y: only record if visible (below trim zone)
+                    seam_wall = seam_cut_pos - strip.phase
+                    if seam_wall > 0:
+                        strip.seam_y = strip.y_top + seam_wall
+                    continue  # phase trim already added above
+                else:
+                    # Roll-end offcut (only when not using seams, so remainder
+                    # isn't wasted)
+                    if not allow_seams and remaining >= min_offcut:
+                        pool.append(OffcutPiece(
+                            height=remaining,
+                            source_strip_index=_ROLL_END_SOURCE,
+                        ))
+                    # Start a new roll
+                    rolls_used += 1
+                    remaining = roll_length
             remaining -= cut
+            strip.roll_number = rolls_used
 
         # 3. Phase trim enters the pool (physical top waste)
         if strip.phase >= min_offcut:
@@ -329,6 +351,7 @@ def estimate_section(
     pattern_repeat: float,
     pattern_origin: Optional[PatternOrigin],
     min_strip_fraction: float = 0.1,
+    corner_wrap: float = 0.0,
 ) -> EstimationResult:
     """
     Estimate wallpaper needed for one WallSection.
@@ -385,6 +408,14 @@ def estimate_section(
         min_strip_fraction,
     )
 
+    # Extend x-ranges of corner strips for wrap allowance (display only;
+    # heights and footage totals are unchanged).
+    if corner_wrap > 0:
+        if section.has_left_corner and strips:
+            strips[0].x0 -= corner_wrap
+        if section.has_right_corner and strips:
+            strips[-1].x1 += corner_wrap
+
     total_no_reuse = sum(s.rounded_height for s in strips)
 
     return EstimationResult(
@@ -411,6 +442,8 @@ def estimate_all(
     min_offcut: float = _MIN_OFFCUT_DEFAULT,
     min_strip_fraction: float = 0.1,
     optimize_offcuts: bool = False,
+    corner_wrap: float = 0.0,
+    allow_seams: bool = False,
 ) -> GlobalResult:
     """
     Estimate wallpaper for all wall sections and aggregate.
@@ -426,6 +459,7 @@ def estimate_all(
             pattern_repeat=pattern_repeat,
             pattern_origin=pattern_origin,
             min_strip_fraction=min_strip_fraction,
+            corner_wrap=corner_wrap,
         )
         for s in sections
     ]
@@ -441,6 +475,7 @@ def estimate_all(
         roll_length=roll_length,
         min_offcut=min_offcut,
         optimize=optimize_offcuts,
+        allow_seams=allow_seams,
     )
 
     # Recompute per-section totals (some strips may now be served

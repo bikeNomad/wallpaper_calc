@@ -24,6 +24,8 @@ class WallSection:
     # and the pattern origin.  None means no corner constraint — use the global
     # pattern_origin to compute phase independently for each strip.
     corner_y_top: Optional[float] = None
+    has_left_corner: bool = False   # first strip's x0 extends left by corner_wrap
+    has_right_corner: bool = False  # last strip's x1 extends right by corner_wrap
     # Derived; populated by compute_bbox() and compute_area()
     x_min: float = 0.0
     x_max: float = 0.0
@@ -60,6 +62,8 @@ class Strip:
     offcut: float           # leftover from last pattern repeat in visible height
     served_from_offcut: bool = False
     offcut_source: Optional[int] = None   # column_index of the producing strip
+    roll_number: Optional[int] = None     # 1-based roll number (None if from offcut pool)
+    seam_y: Optional[float] = None        # wall y of horizontal seam (None = no seam)
 
 
 @dataclass

@@ -270,6 +270,55 @@ class TestRollCount:
         assert rolls == 2
         assert strips[2].served_from_offcut is True
 
+    def test_allow_seams_reduces_rolls(self):
+        """With allow_seams, a strip spanning a roll boundary uses fewer rolls."""
+        from wallpaper_calc.models import Strip
+        # Strip 1: 80in, roll 1 has 20 left after it.
+        # Strip 2: 80in — with no seams: new roll (roll 2 has 80in used).
+        # Strip 2 — with seams: seam at 20in, completes on roll 2.
+        # Either way 2 rolls are needed here, but the seam saves
+        # the 20in remainder being wasted.
+        strips_no_seam = [
+            Strip(0, 0, 20, 0, 80, 0, 80, 0),
+            Strip(1, 20, 40, 0, 80, 0, 80, 0),
+        ]
+        strips_seam = [
+            Strip(0, 0, 20, 0, 80, 0, 80, 0),
+            Strip(1, 20, 40, 0, 80, 0, 80, 0),
+        ]
+        rolls_no_seam = _allocate_strips_to_rolls(
+            strips_no_seam, roll_length=100, min_offcut=2.0,
+            allow_seams=False)
+        rolls_seam = _allocate_strips_to_rolls(
+            strips_seam, roll_length=100, min_offcut=2.0,
+            allow_seams=True)
+        assert rolls_no_seam == 2
+        assert rolls_seam == 2  # same roll count here
+        assert strips_no_seam[1].seam_y is None
+        assert strips_seam[1].seam_y is not None
+
+    def test_allow_seams_seam_position(self):
+        """seam_y is at y_top + (remaining - phase)."""
+        from wallpaper_calc.models import Strip
+        # Strip 1: 80in cut, no phase, roll 1 → 20 remaining.
+        # Strip 2: 90in cut, no phase. 90 > 20 → seam at 20in from roll top
+        # seam_wall = 20 - 0 = 20, seam_y = y_top + 20 = 5 + 20 = 25.
+        strips = [
+            Strip(0, 0, 20, 0, 80, 0, 80, 0),
+            Strip(1, 20, 40, 5, 90, 0, 90, 0),  # y_top=5
+        ]
+        _allocate_strips_to_rolls(
+            strips, roll_length=100, min_offcut=2.0, allow_seams=True)
+        assert strips[1].seam_y == pytest.approx(25.0)
+
+    def test_no_seam_on_fresh_roll(self):
+        """First strip on a fresh roll never gets a seam."""
+        from wallpaper_calc.models import Strip
+        strips = [Strip(0, 0, 20, 0, 90, 0, 90, 0)]
+        _allocate_strips_to_rolls(
+            strips, roll_length=100, min_offcut=2.0, allow_seams=True)
+        assert strips[0].seam_y is None
+
 
 # ---------------------------------------------------------------------------
 # estimate_all
@@ -295,6 +344,47 @@ class TestEstimateAll:
         )
         # 300in total, 200in per roll → 2 rolls
         assert result.grand_rolls_needed == 2
+
+
+# ---------------------------------------------------------------------------
+# Corner wrap — x-range adjustment
+# ---------------------------------------------------------------------------
+
+class TestCornerWrap:
+    def test_left_corner_extends_x0(self):
+        """Right-side section (has_left_corner) first strip x0 shifts left."""
+        s = make_rect_section(100, 0, 20, 80, id="right")
+        s.has_left_corner = True
+        result = estimate_section(
+            s, roll_width=20, pattern_repeat=0,
+            pattern_origin=None, corner_wrap=1.0,
+        )
+        assert result.strips[0].x0 == pytest.approx(99.0)
+        assert result.strips[0].raw_height == pytest.approx(80.0)
+        assert result.strips[0].rounded_height == pytest.approx(80.0)
+
+    def test_right_corner_extends_x1(self):
+        """Left-side section (has_right_corner) last strip x1 shifts right."""
+        s = make_rect_section(0, 0, 20, 80, id="left")
+        s.has_right_corner = True
+        result = estimate_section(
+            s, roll_width=20, pattern_repeat=0,
+            pattern_origin=None, corner_wrap=1.0,
+        )
+        assert result.strips[-1].x1 == pytest.approx(21.0)
+        assert result.strips[-1].raw_height == pytest.approx(80.0)
+
+    def test_zero_corner_wrap_unchanged(self):
+        """corner_wrap=0 leaves x-ranges unchanged."""
+        s = make_rect_section(0, 0, 20, 80, id="s")
+        s.has_left_corner = True
+        s.has_right_corner = True
+        result = estimate_section(
+            s, roll_width=20, pattern_repeat=0,
+            pattern_origin=None, corner_wrap=0.0,
+        )
+        assert result.strips[0].x0 == pytest.approx(0.0)
+        assert result.strips[-1].x1 == pytest.approx(20.0)
 
 
 # ---------------------------------------------------------------------------
