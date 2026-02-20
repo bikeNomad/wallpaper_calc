@@ -32,6 +32,7 @@ _HOLE_FILL = "#ffffff"
 _HOLE_STROKE = "#666666"
 _ORIGIN_COLOR = "#1a73e8"
 _CORNER_COLOR = "#d93025"
+_PATTERN_LINE_COLOR = "#999999"
 _LABEL_FONT_SIZE = 10
 _LEGEND_FONT_SIZE = 11
 _PADDING = 10  # inches of padding around the drawing
@@ -59,15 +60,20 @@ def generate_svg(
     pattern_origin: Optional[PatternOrigin],
     corner_lines: List[CornerLine],
     output_path: str,
+    pattern_repeat: float = 0.0,
+    show_pattern_lines: bool = False,
 ) -> None:
     """
     Generate an SVG file showing wall outlines with strip rectangles overlaid.
 
     Args:
-        results:        The full estimation result (all sections).
-        pattern_origin: Optional pattern origin line.
-        corner_lines:   Corner line annotations.
-        output_path:    Path to write the SVG file.
+        results:            The full estimation result (all sections).
+        pattern_origin:     Optional pattern origin line.
+        corner_lines:       Corner line annotations.
+        output_path:        Path to write the SVG file.
+        pattern_repeat:     Vertical pattern repeat in inches.
+        show_pattern_lines: Draw horizontal lines at pattern repeat
+                            boundaries.
     """
     section_results = results.section_results
     if not section_results:
@@ -154,6 +160,42 @@ def generate_svg(
                 f'font-family="sans-serif" font-size="{_LABEL_FONT_SIZE}" '
                 f'fill="#333333">{strip.column_index + 1}</text>'
             )
+
+    # --- Pattern repeat lines ---
+    if show_pattern_lines and pattern_repeat > 0:
+        # Use explicit origin if provided; otherwise fall back to the
+        # topmost y of all sections (same default the estimator uses).
+        origin_y = (
+            pattern_origin.y_inches
+            if pattern_origin is not None
+            else all_y_min
+        )
+        # Lines above the origin (toward smaller y)
+        y = origin_y - pattern_repeat
+        while y >= all_y_min - pad:
+            parts.append(
+                f'<line x1="{all_x_min - pad / 2:.2f}" '
+                f'y1="{y:.2f}" '
+                f'x2="{all_x_max + pad / 2:.2f}" '
+                f'y2="{y:.2f}" '
+                f'stroke="{_PATTERN_LINE_COLOR}" '
+                f'stroke-width="0.3" '
+                f'stroke-dasharray="1,3"/>'
+            )
+            y -= pattern_repeat
+        # Lines below the origin (toward larger y)
+        y = origin_y + pattern_repeat
+        while y <= all_y_max + pad:
+            parts.append(
+                f'<line x1="{all_x_min - pad / 2:.2f}" '
+                f'y1="{y:.2f}" '
+                f'x2="{all_x_max + pad / 2:.2f}" '
+                f'y2="{y:.2f}" '
+                f'stroke="{_PATTERN_LINE_COLOR}" '
+                f'stroke-width="0.3" '
+                f'stroke-dasharray="1,3"/>'
+            )
+            y += pattern_repeat
 
     # --- Pattern origin line ---
     if pattern_origin is not None:

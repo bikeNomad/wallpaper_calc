@@ -4,7 +4,9 @@ from an SVG file.
 
 Supported SVG elements:
   <line id="pattern_origin">   — horizontal datum for pattern phase
+  <path id="pattern_origin">   — horizontal datum (as a path with M/L/H/V)
   <line id="corner_*">         — vertical inner-corner markers
+  <path id="corner_*">         — vertical inner-corner markers (as a path)
   <rect>                       — wall section or hole
   <polygon>                    — wall section or hole
   <path d="...">               — wall section (first subpath) + optional holes
@@ -416,6 +418,32 @@ def parse_svg(
                     y_top=min(py1, py2),
                     y_bottom=max(py1, py2),
                 ))
+            continue
+
+        # ---- Path elements used as special lines (pattern_origin, corner) --
+        if tag == "path" and (
+            el_id_lower in PATTERN_ORIGIN_IDS
+            or el_id_lower.startswith(CORNER_ID_PREFIX)
+        ):
+            d = el.get("d", "")
+            subpaths = _parse_path_d(d, el_id)
+            if subpaths and len(subpaths[0]) >= 2:
+                M = _get_cumulative_transform(el)
+                pts = _apply_transform(subpaths[0], M)
+                px1, py1 = pts[0][0] / scale, pts[0][1] / scale
+                px2, py2 = pts[-1][0] / scale, pts[-1][1] / scale
+
+                if el_id_lower in PATTERN_ORIGIN_IDS:
+                    pattern_origin = PatternOrigin(
+                        y_inches=(py1 + py2) / 2.0
+                    )
+                elif el_id_lower.startswith(CORNER_ID_PREFIX):
+                    corner_lines.append(CornerLine(
+                        id=el_id,
+                        x_inches=(px1 + px2) / 2.0,
+                        y_top=min(py1, py2),
+                        y_bottom=max(py1, py2),
+                    ))
             continue
 
         # ---- Shape elements (rect / polygon / path) -----------------------

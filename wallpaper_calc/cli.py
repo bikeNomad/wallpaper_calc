@@ -257,6 +257,8 @@ def _format_global_result(
 @click.option("--output-svg", default=None, type=click.Path(dir_okay=False),
               metavar="PATH",
               help="Write a strip-layout SVG visualization to PATH.")
+@click.option("--show-pattern-lines", is_flag=True, default=False,
+              help="Draw pattern repeat boundaries in the SVG output.")
 def main(
     svg_file: str,
     roll_width: float,
@@ -271,6 +273,7 @@ def main(
     units: str,
     verbose: bool,
     output_svg: Optional[str],
+    show_pattern_lines: bool,
 ) -> None:
     """Estimate wallpaper needed for oddly-shaped wall areas described in SVG_FILE."""
 
@@ -341,5 +344,7 @@ def main(
             pattern_origin=pattern_origin,
             corner_lines=corner_lines,
             output_path=output_svg,
+            pattern_repeat=pattern_repeat,
+            show_pattern_lines=show_pattern_lines,
         )
         click.echo(f"\nStrip layout written to {output_svg}")
