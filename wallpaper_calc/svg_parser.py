@@ -36,6 +36,7 @@ from wallpaper_calc.models import (
 
 SVG_NS = "http://www.w3.org/2000/svg"
 INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
+_INKSCAPE_LABEL = f"{{{INKSCAPE_NS}}}label"
 
 # IDs / classes that mark an element as a cutout (window/door/hole)
 HOLE_ID_PREFIXES = ("hole", "window", "door", "cutout")
@@ -279,9 +280,14 @@ def _local_name(tag: str) -> str:
     return tag
 
 
+def _el_name(el) -> str:
+    """Return the element's inkscape:label, falling back to id if absent."""
+    return el.get(_INKSCAPE_LABEL) or el.get("id") or ""
+
+
 def _is_hole_element(el) -> bool:
     """Determine whether an element is marked as a cutout (hole)."""
-    el_id = (el.get("id") or "").lower()
+    el_id = _el_name(el).lower()
     el_class = (el.get("class") or "").lower().split()
     if any(el_id.startswith(p) for p in HOLE_ID_PREFIXES):
         return True
@@ -387,7 +393,7 @@ def parse_svg(
         if not isinstance(el.tag, str):
             continue
         tag = _local_name(el.tag)
-        el_id = el.get("id") or ""
+        el_id = _el_name(el)
         el_id_lower = el_id.lower()
 
         # ---- Special line elements ----------------------------------------

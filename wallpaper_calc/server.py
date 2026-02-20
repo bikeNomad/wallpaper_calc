@@ -150,7 +150,7 @@ _HTML = """\
         <input type="number" id="pattern_repeat" name="pattern_repeat"
                value="0" step="any">
         <label for="scale">SVG units per inch</label>
-        <input type="number" id="scale" name="scale" value="1" step="any">
+        <input type="number" id="scale" name="scale" value="25.4" step="any">
       </fieldset>
 
       <fieldset>
@@ -322,7 +322,7 @@ def estimate():
         return jsonify({"error": "Roll width is required.", "text": "", "svg": None}), 400
 
     pattern_repeat   = _float("pattern_repeat", 0.0)
-    scale            = _float("scale", 1.0)
+    scale            = _float("scale", 25.4)
     roll_length      = _optional_float("roll_length")
     min_offcut       = _float("min_offcut", 2.0)
     min_strip_width  = _float("min_strip_width", 0.1)

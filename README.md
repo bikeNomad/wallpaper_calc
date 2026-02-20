@@ -62,8 +62,8 @@ Best for: one-off measurements where you already know the dimensions.
 3. Add annotations (pattern origin, corner lines, hole labels) as described
    in the [SVG conventions](#svg-conventions) section below
 4. Save as **Plain SVG** (File > Save As > Plain SVG)
-5. Run wallpaper-calc with `--scale 1` (the default if your document is in
-   inches) or the appropriate scale factor
+5. Run wallpaper-calc with `--scale 25.4` (the default for Inkscape files
+   with display units set to inches)
 
 ### 2. Fusion 360 > DXF > Inkscape > SVG
 
@@ -108,7 +108,7 @@ annotation.
 **Run:**
 
 ```bash
-wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 --scale 1
+wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24
 ```
 
 If your Fusion sketch was in millimeters and Inkscape preserved those units:
@@ -140,6 +140,11 @@ of the document, larger values go toward the floor).
 ## SVG conventions
 
 wallpaper-calc recognizes specific SVG elements and naming conventions.
+
+For all naming conventions below, the element's SVG `id` attribute is checked
+first. If `id` is absent, the Inkscape `inkscape:label` attribute is used as a
+fallback, so you can set these names in either the **ID** or **Label** field of
+Inkscape's Object Properties dialog.
 
 ### Wall sections
 
@@ -244,7 +249,7 @@ wallpaper-calc [OPTIONS] SVG_FILE
 | Option | Default | Description |
 |---|---|---|
 | `--pattern-repeat FLOAT` | `0.0` | Vertical pattern repeat in inches (0 = no repeat) |
-| `--scale FLOAT` | `1.0` | SVG units per inch (e.g., 25.4 if SVG is in mm) |
+| `--scale FLOAT` | `25.4` | SVG units per inch (25.4 for Inkscape files with display units set to inches) |
 | `--roll-length FLOAT` | — | Roll length in inches; enables roll count output |
 | `--label ID:NAME` | — | Map element id to display name (repeatable) |
 | `--min-offcut FLOAT` | `2.0` | Minimum offcut height (inches) to track for reuse |
@@ -378,22 +383,26 @@ wallpaper-calc needs after you've drawn or imported the wall geometry.
 
 ### Setting document scale
 
-If your SVG coordinates are in inches:
+Inkscape saves SVG coordinates in its native user units. When you set
+Display units to **in** in File > Document Properties, Inkscape reports
+the scale as **0.039370 in per user unit** — meaning each user unit is
+1/25.4 of an inch. Use `--scale 25.4` (the default):
 
-1. File > Document Properties
-2. Set Display units to **in**
-3. Set document width/height to match your wall dimensions
-4. Use `--scale 1` (the default)
+```bash
+wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24
+# no --scale needed; 25.4 is the default for Inkscape files
+```
 
-If your coordinates are in another unit (mm, px, etc.), set `--scale`
-accordingly:
+For other coordinate systems use the appropriate scale:
 
-| SVG units | `--scale` value |
+| Coordinate system | `--scale` value |
 |---|---|
-| inches | `1` |
-| millimeters | `25.4` |
-| centimeters | `2.54` |
-| Inkscape default px (96 dpi) | `96` |
+| Inkscape (display units: in) | `25.4` ← default |
+| Inkscape (display units: mm) | `25.4` |
+| Inkscape (display units: px, 96 dpi) | `96` |
+| Raw millimeters | `25.4` |
+| Raw centimeters | `2.54` |
+| Raw inches (e.g. hand-coded SVG with `--scale 1`) | `1` |
 
 ### Naming elements (setting IDs)
 

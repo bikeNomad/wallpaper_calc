@@ -271,8 +271,8 @@ def _format_global_result(
               help="Wallpaper roll width in inches.")
 @click.option("--pattern-repeat", default=0.0, show_default=True, type=float,
               help="Vertical pattern repeat in inches (0 = no repeat).")
-@click.option("--scale", default=1.0, show_default=True, type=float,
-              help="SVG units per inch.")
+@click.option("--scale", default=25.4, show_default=True, type=float,
+              help="SVG units per inch (25.4 for Inkscape files with display units set to inches).")
 @click.option("--roll-length", default=None, type=float,
               help="Roll length in inches (enables roll count output).")
 @click.option("--label", "labels", multiple=True, type=LabelParamType(),
