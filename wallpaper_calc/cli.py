@@ -57,6 +57,22 @@ def _fmt_area(value_sqin: float, units: str, decimals: int = 1) -> str:
     return f"{value_sqin * factor:.{decimals}f} {_AREA_UNIT_LABELS[units]}"
 
 
+def _fmt2(value_inches: float, units: str, show_ft: bool = False, decimals: int = 1) -> str:
+    """Like _fmt, but appends (X.X ft) when units=='in' and show_ft is True."""
+    s = _fmt(value_inches, units, decimals)
+    if show_ft and units == "in":
+        s += f"  ({value_inches / 12:.1f} ft)"
+    return s
+
+
+def _fmt_area2(value_sqin: float, units: str, show_ft: bool = False, decimals: int = 1) -> str:
+    """Like _fmt_area, but appends (X.X sq ft) when units=='in' and show_ft is True."""
+    s = _fmt_area(value_sqin, units, decimals)
+    if show_ft and units == "in":
+        s += f"  ({value_sqin / 144:.1f} sq ft)"
+    return s
+
+
 # ---------------------------------------------------------------------------
 # CLI option helpers
 # ---------------------------------------------------------------------------
@@ -129,31 +145,31 @@ def _format_section_result(
     units: str,
     verbose: bool,
     roll_length: Optional[float],
+    show_ft: bool = False,
 ) -> str:
     s = result.wall_section
-    ul = _UNIT_LABELS[units]
     lines: List[str] = []
 
     n_strips = len(result.strips)
     lines.append(
         f"\n---- {s.label} (id: {s.id or '—'}) ----\n"
-        f"Net area: {_fmt_area(s.area_sqin, units)}   Strips: {n_strips}"
+        f"Net area: {_fmt_area2(s.area_sqin, units, show_ft)}   Strips: {n_strips}"
     )
 
     if verbose and result.strips:
         lines.append(_strip_table(result.strips, units))
 
     lines.append(
-        f"\nLinear needed:       {_fmt(result.total_linear, units)}"
+        f"\nLinear needed:       {_fmt2(result.total_linear, units, show_ft)}"
     )
     if result.offcut_savings > 0.001:
         pct = (result.offcut_savings / result.total_linear_no_reuse * 100.0
                if result.total_linear_no_reuse > 0 else 0.0)
         lines.append(
-            f"Without offcut reuse:{_fmt(result.total_linear_no_reuse, units)}"
+            f"Without offcut reuse:{_fmt2(result.total_linear_no_reuse, units, show_ft)}"
         )
         lines.append(
-            f"Offcut savings:      {_fmt(result.offcut_savings, units)} ({pct:.1f}%)"
+            f"Offcut savings:      {_fmt2(result.offcut_savings, units, show_ft)} ({pct:.1f}%)"
         )
 
     return "\n".join(lines)
@@ -170,6 +186,7 @@ def _format_global_result(
     units: str,
     verbose: bool,
     corner_wrap: float = 0.0,
+    show_ft: bool = False,
 ) -> str:
     ul = _UNIT_LABELS[units]
     lines: List[str] = []
@@ -180,13 +197,13 @@ def _format_global_result(
     lines.append(f"Input:   {svg_path}")
     lines.append(f"Scale:   {scale} SVG units per inch")
 
-    roll_desc = f"{_fmt(roll_width, units)} wide"
+    roll_desc = f"{_fmt2(roll_width, units, show_ft)} wide"
     if roll_length:
-        roll_desc += f" × {_fmt(roll_length, units)} long"
+        roll_desc += f" × {_fmt2(roll_length, units, show_ft)} long"
     lines.append(f"Roll:    {roll_desc}")
 
     if pattern_repeat > 0:
-        lines.append(f"Repeat:  {_fmt(pattern_repeat, units)}")
+        lines.append(f"Repeat:  {_fmt2(pattern_repeat, units, show_ft)}")
     else:
         lines.append("Repeat:  none")
 
@@ -201,16 +218,16 @@ def _format_global_result(
     # Per-section results
     for result in global_result.section_results:
         lines.append(
-            _format_section_result(result, units, verbose, roll_length)
+            _format_section_result(result, units, verbose, roll_length, show_ft)
         )
 
     # Grand total
     lines.append("\n" + "=" * 45)
-    lines.append(f"TOTAL LINEAR FOOTAGE:  {_fmt(global_result.grand_total_linear, units)}")
+    lines.append(f"TOTAL LINEAR FOOTAGE:  {_fmt2(global_result.grand_total_linear, units, show_ft)}")
 
     if global_result.grand_offcut_savings > 0.001:
         lines.append(
-            f"Total offcut savings:  {_fmt(global_result.grand_offcut_savings, units)}"
+            f"Total offcut savings:  {_fmt2(global_result.grand_offcut_savings, units, show_ft)}"
         )
 
     if global_result.grand_rolls_needed is not None:
@@ -219,12 +236,12 @@ def _format_global_result(
         if roll_length and global_result.grand_waste_pct is not None:
             purchased = rolls * roll_length
             lines.append(
-                f"  Roll usage:  {_fmt(global_result.grand_total_linear, units)} "
-                f"of {_fmt(purchased, units)}  "
+                f"  Roll usage:  {_fmt2(global_result.grand_total_linear, units, show_ft)} "
+                f"of {_fmt2(purchased, units, show_ft)}  "
                 f"({100.0 - global_result.grand_waste_pct:.1f}% utilization)"
             )
             lines.append(
-                f"  Waste:       {_fmt(purchased - global_result.grand_total_linear, units)} "
+                f"  Waste:       {_fmt2(purchased - global_result.grand_total_linear, units, show_ft)} "
                 f"({global_result.grand_waste_pct:.1f}%)"
             )
 

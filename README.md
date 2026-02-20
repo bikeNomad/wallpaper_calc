@@ -7,10 +7,14 @@ linear footage, pattern waste, offcut reuse savings, and roll counts.
 
 ## Installation
 
+Modern systems (macOS with Homebrew Python, recent Ubuntu/Debian) use an
+"externally managed" Python that blocks system-wide `pip install`. Use a
+virtual environment:
+
 ```bash
-cd /path/to/wallpaper-calc
+cd wallpaper-calc            # the directory containing pyproject.toml
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
@@ -291,6 +295,80 @@ wallpaper-calc wall.svg --roll-width 20.5 --pattern-repeat 24 \
 # Disable corner wrap display (show exact polygon x-ranges)
 wallpaper-calc wall.svg --roll-width 20.5 --corner-wrap 0
 ```
+
+## Web GUI
+
+wallpaper-calc includes an optional browser-based GUI that provides the same
+capabilities as the CLI — upload an SVG, set all parameters, and see the text
+report and strip-layout visualization — without touching the command line.
+
+### Install
+
+Flask is required. Install it into the same virtual environment you created
+during [Installation](#installation):
+
+```bash
+source .venv/bin/activate          # if not already active
+pip install -e ".[web]"            # adds Flask to the existing install
+```
+
+If you haven't set up the venv yet, create one that includes both the dev
+and web extras in one step:
+
+```bash
+cd wallpaper-calc            # the directory containing pyproject.toml
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev,web]"
+```
+
+If you see `error: externally-managed-environment` you are running pip
+against the system Python instead of the venv. Activate the venv first
+(see above), or use `pipx` to install into an automatically isolated
+environment:
+
+```bash
+pipx install ".[web]" --spec .     # installs wallpaper-calc-web via pipx
+```
+
+### Launch
+
+```bash
+wallpaper-calc-web
+```
+
+Then open **http://127.0.0.1:5000** in your browser.
+
+Options:
+
+```
+wallpaper-calc-web [--host HOST] [--port PORT] [--debug]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--host` | `127.0.0.1` | Address to listen on (use `0.0.0.0` to allow remote access) |
+| `--port` | `5000` | Port to listen on |
+| `--debug` | off | Enable Flask auto-reload (for development) |
+
+You can also run it as a module:
+
+```bash
+python -m wallpaper_calc.server --port 8080
+```
+
+### Usage
+
+1. Click **Choose File** and select the wall geometry SVG
+2. Fill in the parameters (roll width is required; everything else has sensible defaults)
+3. Click **Estimate**
+4. The right panel shows:
+   - The text estimation report (same as CLI output)
+   - The strip-layout SVG displayed inline
+   - A **Download SVG** button to save the visualization
+
+All CLI options are available in the form, including verbose strip table,
+pattern lines, corner wrap, horizontal seams, and label/section filters.
 
 ## Inkscape tips
 
