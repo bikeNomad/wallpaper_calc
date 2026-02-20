@@ -93,9 +93,13 @@ def _strip_table(strips: List[Strip], units: str) -> str:
     lines = [hdr]
     lines.append("  " + "-" * len(hdr.rstrip()))
     for s in strips:
-        src = (
-            f"offcut (strip {s.offcut_source + 1})" if s.served_from_offcut else "new roll"
-        )
+        if s.served_from_offcut:
+            if s.offcut_source is not None and s.offcut_source >= 0:
+                src = f"offcut (strip {s.offcut_source + 1})"
+            else:
+                src = "roll end"
+        else:
+            src = "new roll"
         x0 = _to_display(s.x0, units)
         x1 = _to_display(s.x1, units)
         raw = _to_display(s.raw_height, units)

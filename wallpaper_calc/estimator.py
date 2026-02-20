@@ -6,7 +6,8 @@ For each WallSection, the estimator:
   2. Clips the section polygon to each column using Sutherland-Hodgman.
   3. Computes the raw height (y-span) of the clipped polygon.
   4. Adds a pattern-phase offset so each strip starts at a pattern boundary.
-  5. Applies greedy best-fit offcut reuse to reduce waste.
+  5. Allocates strips to physical rolls (no horizontal seams), reusing
+     roll-end offcuts and phase trims when possible.
   6. Aggregates all results into EstimationResult / GlobalResult.
 """
 
@@ -58,32 +59,37 @@ def _compute_phase(
 
 
 # ---------------------------------------------------------------------------
-# Offcut reuse
+# Roll allocation and offcut reuse
 # ---------------------------------------------------------------------------
 
 _MIN_OFFCUT_DEFAULT = 2.0   # inches
 
+# Sentinel value for offcut_source when the piece comes from a roll end
+_ROLL_END_SOURCE = -1
 
-def _apply_offcut_reuse(
+
+def _allocate_strips_to_rolls(
     strips: List[Strip],
+    roll_length: Optional[float],
     min_offcut: float = _MIN_OFFCUT_DEFAULT,
     optimize: bool = False,
-) -> None:
+) -> Optional[int]:
     """
-    Apply greedy best-fit offcut reuse to a list of strips (modified in-place).
+    Allocate strips to physical rolls and manage offcut reuse (in-place).
 
-    If `optimize` is True, strips are processed in descending raw_height order
-    (better bin-packing) and then re-sorted by column_index for display.
+    Simulates sequential cutting from rolls.  For each strip:
+      1. Check the offcut pool for a piece >= rounded_height (best fit).
+      2. If no pool match, cut from the current roll.
+         - If the strip doesn't fit, the roll remainder enters the pool
+           and a new roll is started (no horizontal seams).
+      3. Phase trims (top alignment waste) also enter the pool.
 
     A strip served from an offcut:
       - has served_from_offcut = True
-      - has offcut_source = the column_index of the producing strip
-      - its rounded_height is set to raw_height (no new paper consumed)
-      - may still produce a smaller offcut if the piece is larger than needed
+      - has offcut_source = column_index of the producing strip, or
+        _ROLL_END_SOURCE (-1) for a roll-end offcut
 
-    A strip NOT served from an offcut:
-      - is cut from a fresh section of roll
-      - if its offcut > min_offcut, the offcut enters the reuse pool
+    Returns the number of rolls used, or None if roll_length is not set.
     """
     if optimize:
         processing_order = sorted(
@@ -94,16 +100,19 @@ def _apply_offcut_reuse(
         processing_order = list(range(len(strips)))
 
     pool: List[OffcutPiece] = []
+    has_rolls = roll_length is not None and roll_length > 0
+    rolls_used = 0
+    remaining = 0.0   # remaining on current roll (0 forces first roll)
 
     for idx in processing_order:
         strip = strips[idx]
-        raw = strip.raw_height
+        cut = strip.rounded_height
 
-        # Search pool for best fit: smallest piece that is still >= raw
+        # 1. Check offcut pool for best fit (>= cut length)
         best_pool_idx: Optional[int] = None
         best_size = math.inf
         for j, piece in enumerate(pool):
-            if piece.height >= raw and piece.height < best_size:
+            if piece.height >= cut and piece.height < best_size:
                 best_pool_idx = j
                 best_size = piece.height
 
@@ -111,21 +120,36 @@ def _apply_offcut_reuse(
             piece = pool.pop(best_pool_idx)
             strip.served_from_offcut = True
             strip.offcut_source = piece.source_strip_index
-            strip.rounded_height = raw          # no new paper
-            remainder = piece.height - raw
-            if remainder >= min_offcut:
+            leftover = piece.height - cut
+            if leftover >= min_offcut:
                 pool.append(OffcutPiece(
-                    height=remainder,
+                    height=leftover,
                     source_strip_index=strip.column_index,
                 ))
-            strip.offcut = 0.0
-        else:
-            # Fresh paper; may produce a reusable offcut
-            if strip.offcut >= min_offcut:
-                pool.append(OffcutPiece(
-                    height=strip.offcut,
-                    source_strip_index=strip.column_index,
-                ))
+            continue
+
+        # 2. Cut from the current roll
+        if has_rolls:
+            if cut > remaining:
+                # Roll-end offcut
+                if remaining >= min_offcut:
+                    pool.append(OffcutPiece(
+                        height=remaining,
+                        source_strip_index=_ROLL_END_SOURCE,
+                    ))
+                # Start a new roll
+                rolls_used += 1
+                remaining = roll_length
+            remaining -= cut
+
+        # 3. Phase trim enters the pool (physical top waste)
+        if strip.phase >= min_offcut:
+            pool.append(OffcutPiece(
+                height=strip.phase,
+                source_strip_index=strip.column_index,
+            ))
+
+    return rolls_used if has_rolls else None
 
 
 # ---------------------------------------------------------------------------
@@ -296,26 +320,6 @@ def _generate_strips(
 
 
 # ---------------------------------------------------------------------------
-# Roll count
-# ---------------------------------------------------------------------------
-
-def _compute_roll_count(
-    total_linear: float,
-    roll_length: Optional[float],
-) -> tuple[Optional[int], Optional[float]]:
-    """Return (rolls_needed, waste_pct) given total linear inches needed."""
-    if roll_length is None or roll_length <= 0:
-        return None, None
-    rolls = math.ceil(total_linear / roll_length) if total_linear > 0 else 0
-    purchased = rolls * roll_length
-    waste = (
-        (purchased - total_linear) / purchased * 100.0
-        if purchased > 0 else 0.0
-    )
-    return rolls, waste
-
-
-# ---------------------------------------------------------------------------
 # Single section estimation
 # ---------------------------------------------------------------------------
 
@@ -324,13 +328,14 @@ def estimate_section(
     roll_width: float,
     pattern_repeat: float,
     pattern_origin: Optional[PatternOrigin],
-    roll_length: Optional[float] = None,
-    min_offcut: float = _MIN_OFFCUT_DEFAULT,
     min_strip_fraction: float = 0.1,
-    optimize_offcuts: bool = False,
 ) -> EstimationResult:
     """
     Estimate wallpaper needed for one WallSection.
+
+    Generates strips and computes per-strip metrics.  Offcut reuse and
+    roll allocation are deferred to ``estimate_all`` so they can operate
+    across all sections globally.
 
     Args:
         section:            The wall section to process.
@@ -338,14 +343,11 @@ def estimate_section(
         pattern_repeat:     Vertical pattern repeat in inches (0 = no repeat).
         pattern_origin:     Horizontal datum for pattern phase.  If None, the
                             top of the section's bounding box is used.
-        roll_length:        Length of one roll in inches (optional; enables
-                            roll count computation).
-        min_offcut:         Minimum offcut height to track for reuse (inches).
-        min_strip_fraction: Skip strips narrower than this fraction of roll_width.
-        optimize_offcuts:   Sort strips by height before reuse calculation.
+        min_strip_fraction: Skip strips narrower than this fraction of
+                            roll_width.
 
     Returns:
-        EstimationResult
+        EstimationResult (with totals before offcut reuse)
     """
     poly = section.outer_polygon
     if not poly:
@@ -383,26 +385,16 @@ def estimate_section(
         min_strip_fraction,
     )
 
-    # Offcut reuse
     total_no_reuse = sum(s.rounded_height for s in strips)
-    _apply_offcut_reuse(
-        strips, min_offcut=min_offcut, optimize=optimize_offcuts,
-    )
-    total_new = sum(
-        s.rounded_height for s in strips if not s.served_from_offcut
-    )
-    savings = total_no_reuse - total_new
-
-    rolls_needed, waste_pct = _compute_roll_count(total_new, roll_length)
 
     return EstimationResult(
         wall_section=section,
         strips=strips,
-        total_linear=total_new,
+        total_linear=total_no_reuse,
         total_linear_no_reuse=total_no_reuse,
-        offcut_savings=savings,
-        rolls_needed=rolls_needed,
-        waste_pct=waste_pct,
+        offcut_savings=0.0,
+        rolls_needed=None,
+        waste_pct=None,
     )
 
 
@@ -423,8 +415,9 @@ def estimate_all(
     """
     Estimate wallpaper for all wall sections and aggregate.
 
-    Roll count is computed on the *global* total (rolls can be shared across
-    sections — leftover from one section reused for the next).
+    Strips from all sections are collected and allocated to physical rolls
+    globally (rolls can be shared across sections, and roll-end offcuts
+    can serve shorter strips from any section).
     """
     results = [
         estimate_section(
@@ -432,18 +425,45 @@ def estimate_all(
             roll_width=roll_width,
             pattern_repeat=pattern_repeat,
             pattern_origin=pattern_origin,
-            roll_length=None,           # compute globally below
-            min_offcut=min_offcut,
             min_strip_fraction=min_strip_fraction,
-            optimize_offcuts=optimize_offcuts,
         )
         for s in sections
     ]
 
+    # Collect all strips across sections for global roll allocation
+    all_strips: List[Strip] = []
+    for r in results:
+        all_strips.extend(r.strips)
+
+    # Allocate strips to rolls, handling offcut reuse globally
+    grand_rolls = _allocate_strips_to_rolls(
+        all_strips,
+        roll_length=roll_length,
+        min_offcut=min_offcut,
+        optimize=optimize_offcuts,
+    )
+
+    # Recompute per-section totals (some strips may now be served
+    # from offcuts after global allocation)
+    for r in results:
+        total_new = sum(
+            s.rounded_height for s in r.strips
+            if not s.served_from_offcut
+        )
+        r.offcut_savings = r.total_linear_no_reuse - total_new
+        r.total_linear = total_new
+
     grand_total = sum(r.total_linear for r in results)
     grand_savings = sum(r.offcut_savings for r in results)
 
-    grand_rolls, grand_waste = _compute_roll_count(grand_total, roll_length)
+    # Waste percentage based on rolls purchased
+    grand_waste: Optional[float] = None
+    if grand_rolls is not None and grand_rolls > 0 and roll_length:
+        purchased = grand_rolls * roll_length
+        grand_waste = (
+            (purchased - grand_total) / purchased * 100.0
+            if purchased > 0 else 0.0
+        )
 
     return GlobalResult(
         section_results=results,

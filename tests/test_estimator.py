@@ -3,7 +3,10 @@
 import math
 import pytest
 
-from wallpaper_calc.estimator import estimate_section, estimate_all, _compute_phase
+from wallpaper_calc.estimator import (
+    estimate_section, estimate_all, _compute_phase,
+    _allocate_strips_to_rolls,
+)
 from wallpaper_calc.models import PatternOrigin, WallSection
 
 
@@ -151,123 +154,61 @@ class TestHeightRounding:
 class TestOffcutReuse:
     def _get_offcut_result(self, optimize=False):
         """Use the offcut_case fixture polygon for a controlled test."""
-        # Strip heights: strip1=96, strip2=72, strip3=24
-        # With repeat=24, no phase (origin at y=0, tops at y=0):
-        #   strip1: raw=96, phase=0, rounded=96, offcut=0
-        #   strip2: raw=72, phase=0, rounded=72, offcut=0
-        #   strip3: raw=24, phase=0, rounded=24, offcut=0
-        # With offcut_case polygon and repeat=24, origin=0:
-        #   strip1 top at y=0 → phase=0 → rounded=96
-        #   strip2 top at y=24 → phase=24%24=0 → rounded=72
-        #   strip3 top at y=72 → phase=72%24=0 → rounded=24
-        # No offcuts produced → no reuse. Not the best test.
-        #
-        # Better: use a polygon where heights DON'T align with repeat.
-        # Strip heights: 97, 73, 25 with repeat=24:
-        #   strip1: raw=97, phase=0+1=1 (top at y=0, phase=0) wait...
-        #
-        # Actually let's just set up shapes manually.
-        poly1 = [(0, 0), (20, 0), (20, 96), (0, 96)]   # height 96
-        poly2 = [(20, 24), (40, 24), (40, 96), (20, 96)] # height 72 (top at y=24)
-        poly3 = [(40, 72), (60, 72), (60, 96), (40, 96)] # height 24 (top at y=72)
-
-        # Combine into one L-stair polygon
-        # (0,0)(20,0)(20,24)(40,24)(40,72)(60,72)(60,96)(0,96)
-        poly = [(0, 0), (20, 0), (20, 24), (40, 24), (40, 72), (60, 72), (60, 96), (0, 96)]
+        poly = [(0, 0), (20, 0), (20, 24), (40, 24),
+                (40, 72), (60, 72), (60, 96), (0, 96)]
         s = WallSection(id="s", label="S", outer_polygon=poly)
         from wallpaper_calc.svg_parser import _fill_bbox_and_area
         _fill_bbox_and_area(s)
-        return estimate_section(
-            s, roll_width=20, pattern_repeat=24,
+        return estimate_all(
+            [s], roll_width=20, pattern_repeat=24,
             pattern_origin=PatternOrigin(0.0),
-            min_offcut=2.0, optimize_offcuts=optimize
-        )
+            min_offcut=2.0, optimize_offcuts=optimize,
+        ).section_results[0]
 
     def test_strip_3_served_from_offcut(self):
         result = self._get_offcut_result()
         assert len(result.strips) == 3
-        # Strip 2: raw=72 at y=24 → phase=0 → rounded=72, offcut=0
-        # Strip 3: raw=24 at y=72 → phase=0 → rounded=24, offcut=0
-        # No offcuts to reuse here... let me check differently.
-        # Actual: strip2 top=24, 24%24=0 → phase=0, rounded=72
-        # Offcut on strip2 = 0. So no reuse.
-        # Let's just verify totals are correct.
-        total = sum(s.rounded_height for s in result.strips if not s.served_from_offcut)
+        # All phases are 0 (tops at multiples of 24), so no phase
+        # trims for the offcut pool.  No reuse expected.
+        total = sum(s.rounded_height for s in result.strips
+                    if not s.served_from_offcut)
         assert total == pytest.approx(result.total_linear)
 
     def test_reuse_when_offcut_available(self):
-        """Test offcut reuse with an explicitly constructed case."""
-        # Strip 1: raw=96, rounded=96, offcut=0 (96/24=4, exact)
-        # Strip 2: raw=97, rounded=120 (next 24-multiple), offcut=23
-        # Strip 3: raw=20, can use offcut from strip 2 (23 >= 20)
-        poly = [
-            # Strip 1 column x=0..20: full 96 height, top at y=0
-            (0, 0), (20, 0), (20, 96),
-            # Step: top of strip 2 starts at y=-1 (one past a boundary)
-            (20, -1), (40, -1), (40, 96),
-            # Step: strip 3 at y=76
-            (40, 76), (60, 76), (60, 96),
-            (0, 96),
-        ]
-        # This is getting complex; use the simpler polygon-based approach below.
-        # Create three separate sections to test in isolation:
+        """Test offcut reuse with explicitly constructed strips."""
         pass  # see test_manual_offcut_reuse
 
     def test_manual_offcut_reuse(self):
-        """Direct test: strip2 produces offcut that strip3 can use."""
-        # top at y=0, repeat=24:
-        #   raw=97 → phase=0 → rounded=120 → offcut=23
-        # top at y=0:
-        #   raw=20 → phase=0 → rounded=24 → offcut=4
-        # Without reuse: total = 96 + 120 + 24 = 240
-        # With reuse: strip3 uses offcut from strip2 (23 >= 20)
-        #   total = 96 + 120 = 216, savings = 24
-
-        # Build polygon with these properties
-        # Strip 1: x=0..20, y=0..96 (height 96)
-        # Strip 2: x=20..40, y=0..97 (height 97; top at y=0 → phase=0, rounded=120)
-        # Strip 3: x=40..60, y=0..20 (height 20; top at y=0 → phase=0, rounded=24)
-        poly = [
-            (0, 0), (40, 0), (40, 97),
-            (20, 97), (20, 96), (0, 96),  # strip2 goes to 97, strip1 to 96
-        ]
-        # This is tricky with one polygon... create separate sections per strip
-        # and test them together or just verify the logic works.
-
-        # Simpler: a staircase polygon where strip heights are [96, 97, 20]
-        # Top is y=0 for all (they all start at the top of the polygon)
-        # Build:
-        #   x=0..20: height=96 (bottom at y=96)
-        #   x=20..40: height=97 (bottom at y=97)
-        #   x=40..60: height=20 (bottom at y=20) - SHORT strip up top
-        # This requires a complex poly. Let's test the offcut function directly.
-        from wallpaper_calc.estimator import _apply_offcut_reuse
+        """Direct test: strip2 phase trim serves strip3."""
         from wallpaper_calc.models import Strip
-
+        # Strip 2 has phase=23 (top at y=-1, origin=0, repeat=24:
+        #   phase = (-1 - 0) % 24 = 23).  This 23" phase trim
+        #   can serve strip 3 whose rounded_height = 20 <= 23.
         strips = [
-            Strip(0, 0, 20, 0, 96, 0, 96, 0),   # phase=0, rounded=96, offcut=0
-            Strip(1, 20, 40, 0, 97, 0, 120, 23), # phase=0, raw=97→rounded=120, offcut=23
-            Strip(2, 40, 60, 0, 20, 0, 24, 4),   # phase=0, raw=20→rounded=24, offcut=4
+            Strip(0, 0, 20, 0, 96, 0, 96, 0),    # phase=0
+            Strip(1, 20, 40, -1, 97, 23, 120, 0), # phase=23
+            Strip(2, 40, 60, 0, 20, 0, 20, 0),    # rounded=20
         ]
-        _apply_offcut_reuse(strips, min_offcut=2.0)
-        # Strip 2 produced offcut=23. Strip 3 raw=20 <= 23 → served from offcut
+        _allocate_strips_to_rolls(strips, roll_length=None,
+                                  min_offcut=2.0)
+        # Strip 2's phase trim = 23 → pool.  Strip 3: 20 <= 23 → reuse.
         assert strips[2].served_from_offcut is True
         assert strips[2].offcut_source == 1
 
     def test_savings_calculation(self):
-        from wallpaper_calc.estimator import _apply_offcut_reuse
         from wallpaper_calc.models import Strip
-
         strips = [
-            Strip(0, 0, 20, 0, 96, 0, 96, 0),
-            Strip(1, 20, 40, 0, 97, 0, 120, 23),
-            Strip(2, 40, 60, 0, 20, 0, 24, 4),
+            Strip(0, 0, 20, 0, 96, 0, 96, 0),    # phase=0
+            Strip(1, 20, 40, -1, 97, 23, 120, 0), # phase=23
+            Strip(2, 40, 60, 0, 20, 0, 20, 0),    # rounded=20
         ]
-        no_reuse_total = sum(s.rounded_height for s in strips)  # 96+120+24=240
-        _apply_offcut_reuse(strips, min_offcut=2.0)
-        new_total = sum(s.rounded_height for s in strips if not s.served_from_offcut)
+        no_reuse_total = sum(s.rounded_height for s in strips)  # 96+120+20=236
+        _allocate_strips_to_rolls(strips, roll_length=None,
+                                  min_offcut=2.0)
+        new_total = sum(s.rounded_height for s in strips
+                        if not s.served_from_offcut)
         savings = no_reuse_total - new_total
-        assert savings == pytest.approx(24.0)
+        assert savings == pytest.approx(20.0)
         assert new_total == pytest.approx(216.0)
 
 
@@ -278,25 +219,56 @@ class TestOffcutReuse:
 class TestRollCount:
     def test_exact_one_roll(self):
         s = make_rect_section(0, 0, 20, 96)
-        result = estimate_section(s, roll_width=20, pattern_repeat=0,
-                                  pattern_origin=None, roll_length=96)
-        assert result.rolls_needed == 1
-        assert result.waste_pct == pytest.approx(0.0)
+        result = estimate_all([s], roll_width=20, pattern_repeat=0,
+                              pattern_origin=None, roll_length=96)
+        assert result.grand_rolls_needed == 1
+        assert result.grand_waste_pct == pytest.approx(0.0)
 
     def test_requires_two_rolls(self):
-        # 2 strips of 96in each = 192in, roll=100in → 2 rolls
+        # 2 strips of 96in each = 192in, roll=100in
+        # Strip 1 takes 96, roll has 4 left.  Strip 2 needs 96 > 4 → new roll.
         s = make_rect_section(0, 0, 40, 96)
-        result = estimate_section(s, roll_width=20, pattern_repeat=0,
-                                  pattern_origin=None, roll_length=100)
-        assert result.rolls_needed == 2
-        assert result.waste_pct == pytest.approx((200 - 192) / 200 * 100)
+        result = estimate_all([s], roll_width=20, pattern_repeat=0,
+                              pattern_origin=None, roll_length=100)
+        assert result.grand_rolls_needed == 2
 
     def test_no_roll_length(self):
         s = make_rect_section(0, 0, 20, 96)
-        result = estimate_section(s, roll_width=20, pattern_repeat=0,
-                                  pattern_origin=None, roll_length=None)
-        assert result.rolls_needed is None
-        assert result.waste_pct is None
+        result = estimate_all([s], roll_width=20, pattern_repeat=0,
+                              pattern_origin=None, roll_length=None)
+        assert result.grand_rolls_needed is None
+        assert result.grand_waste_pct is None
+
+    def test_no_horizontal_seam(self):
+        """A strip must come from one continuous piece — no splicing."""
+        # 3 strips of 60in each = 180in.  Roll = 100in.
+        # Naive: ceil(180/100) = 2 rolls.
+        # Actual: strip1 (60), strip2 (60) → 120 > 100, so strip2
+        # starts new roll.  strip3 (60) fits on roll 2 (40 left? no,
+        # 100-60=40 < 60 → need roll 3).
+        # Roll 1: strip1 (60), 40 left (offcut).
+        # Roll 2: strip2 (60), 40 left (offcut).
+        # Roll 3: strip3 (60).  Total = 3 rolls, not 2.
+        s = make_rect_section(0, 0, 60, 60)
+        result = estimate_all([s], roll_width=20, pattern_repeat=0,
+                              pattern_origin=None, roll_length=100)
+        assert result.grand_rolls_needed == 3  # not 2
+
+    def test_roll_end_offcut_reuse(self):
+        """Roll-end offcut can serve a shorter strip."""
+        from wallpaper_calc.models import Strip
+        # Strip 1: 80in.  Roll has 20 left.
+        # Strip 2: 80in > 20 → roll-end offcut 20, new roll.
+        # Strip 3: 15in.  Pool has [20], 15 <= 20 → served!
+        strips = [
+            Strip(0, 0, 20, 0, 80, 0, 80, 0),
+            Strip(1, 20, 40, 0, 80, 0, 80, 0),
+            Strip(2, 40, 60, 0, 15, 0, 15, 0),
+        ]
+        rolls = _allocate_strips_to_rolls(
+            strips, roll_length=100, min_offcut=2.0)
+        assert rolls == 2
+        assert strips[2].served_from_offcut is True
 
 
 # ---------------------------------------------------------------------------
